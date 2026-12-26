@@ -1,0 +1,13 @@
+{
+  "name": "goodnight-kitchen-coop",
+  "version": "1.0.0",
+  "description": "《打烊前兩小時》（晚安小灶）雙人連線休閒網頁遊戲 — Node.js + Express + Socket.io",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  }
+}

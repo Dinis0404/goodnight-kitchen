@@ -20,8 +20,9 @@
 
 想讓進度存在你電腦、跨網連線更穩的話：
 
-1. 下載本倉庫的 `server.js` + `package.json`，在電腦執行：
+1. 下載本倉庫的 [`server/`](./server/) 資料夾（`server.js` + `package.json`），在電腦執行：
    ```bash
+   cd server
    npm install
    npm start          # 啟動 http://localhost:3000
    cloudflared tunnel --url http://localhost:3000   # 另開終端機，取得臨時 HTTPS 網址
