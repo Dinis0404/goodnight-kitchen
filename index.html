@@ -385,6 +385,7 @@
     .hidden { display: none !important; }
   </style>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/socket.io-client@4.7.5/dist/socket.io.min.js"></script>
 </head>
 <body>
 <div class="app">
@@ -490,6 +491,11 @@
       <div style="display:flex; justify-content:center; gap:8px; align-items:center;">
         <input id="roomInput" class="code-box" maxlength="4" inputmode="numeric" value="4829" aria-label="4位數房號" />
         <button id="btnRandCode">🎲 隨機房號</button>
+      </div>
+      <div style="margin-top:10px; display:flex; flex-direction:column; gap:4px; align-items:center;">
+        <input id="serverInput" type="url" placeholder="選填：房主伺服器網址（如 https://xxx.trycloudflare.com，留空則走 P2P）"
+          style="width:100%; max-width:440px; padding:7px 11px; border-radius:10px; border:1px solid var(--border); background:#14100D; color:var(--text); font-size:0.76rem; outline:none; text-align:center;" />
+        <span style="font-size:0.68rem; color:var(--muted);">填入你電腦的 Cloudflare Tunnel 網址可享權威 JSON 存檔；留空或關機時自動走 PeerJS P2P。</span>
       </div>
 
       <div class="role-pick">
@@ -1172,6 +1178,8 @@
   // ===== Hybrid Sync (PeerJS WebRTC P2P + BroadcastChannel Fallback) =====
   let peer = null;
   let peerConn = null;
+  let sio = null;
+  let serverUrl = '';
   let isHost = true;
   let netStatus = '⚪ 單機/同頁';
 
@@ -1204,6 +1212,9 @@
     if (peerConn && peerConn.open) {
       try { peerConn.send(payload); } catch (e) {}
     }
+    if (sio && sio.connected) {
+      try { sio.emit('state:sync', payload); } catch (e) {}
+    }
   }
 
   function loadState(code) {
@@ -1223,6 +1234,56 @@
       channel = new BroadcastChannel('gnk-indie-' + code);
       channel.onmessage = ev => applyIncomingSync(ev.data);
     }
+  }
+
+  function setupSocketServer(url, code, asHost) {
+    if (sio) { try { sio.disconnect(); } catch (e) {} sio = null; }
+    if (!url || typeof io === 'undefined') {
+      serverUrl = '';
+      setupPeerConnection(code, asHost);
+      return;
+    }
+    serverUrl = url.replace(/\/+$/, '');
+    setNetStatus('🟡 連往房主伺服器…');
+    try {
+      sio = io(serverUrl, {
+        transports: ['websocket', 'polling'],
+        reconnection: true,
+        reconnectionAttempts: 5,
+        timeout: 6000
+      });
+    } catch (e) {
+      setNetStatus('🟡 改用 P2P…');
+      setupPeerConnection(code, asHost);
+      return;
+    }
+
+    sio.on('connect', () => {
+      setNetStatus('🟢 權威伺服器');
+      sio.emit('room:join', { roomCode: code });
+      toast('🟢 已連上房主電腦伺服器（進度將自動存檔）');
+    });
+
+    sio.on('room:assigned', data => {
+      if (data && data.state) {
+        applyIncomingSync({ type: 'SYNC', state: data.state });
+      }
+    });
+
+    sio.on('state:update', payload => {
+      applyIncomingSync(payload);
+    });
+
+    sio.on('disconnect', () => {
+      setNetStatus('🟡 伺服器重連中…');
+    });
+
+    sio.on('connect_error', () => {
+      setNetStatus('🟡 改用 P2P 備援');
+      if (sio) { try { sio.disconnect(); } catch (e) {} sio = null; }
+      toast('⚠️ 連不上房主伺服器，已自動切換為 PeerJS P2P 模式');
+      setupPeerConnection(code, asHost);
+    });
   }
 
   function setupPeerConnection(code, asHost) {
@@ -1298,7 +1359,10 @@
   function copyInviteLink() {
     const code = state.roomCode || document.getElementById('roomInput').value || '4829';
     const base = window.location.href.split('?')[0];
-    const url = `${base}?room=${encodeURIComponent(code)}`;
+    const sVal = (serverUrl || document.getElementById('serverInput').value || '').trim();
+    const url = sVal
+      ? `${base}?room=${encodeURIComponent(code)}&server=${encodeURIComponent(sVal)}`
+      : `${base}?room=${encodeURIComponent(code)}`;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(url).then(() => toast(`🔗 已複製邀請連結（房號 ${code}）`)).catch(() => fallbackCopy(url, code));
     } else {
@@ -1588,7 +1652,13 @@
     state = loadState(code) || makeState(code);
     applyUnlocks();
     bindChannel(code);
-    setupPeerConnection(code, asHost);
+    const sInput = (document.getElementById('serverInput').value || '').trim();
+    if (sInput && typeof io !== 'undefined') {
+      setupSocketServer(sInput, code, asHost);
+    } else {
+      serverUrl = '';
+      setupPeerConnection(code, asHost);
+    }
     document.getElementById('lobby').classList.add('hidden');
     startBgmLoop();
     sfxBell();
@@ -1604,6 +1674,10 @@
   try {
     const params = new URLSearchParams(window.location.search);
     const r = (params.get('room') || '').replace(/\D/g,'').slice(0,4);
+    const srv = (params.get('server') || '').trim();
+    if (srv) {
+      document.getElementById('serverInput').value = srv;
+    }
     if (r.length === 4) {
       document.getElementById('roomInput').value = r;
       document.querySelectorAll('.role-opt').forEach(x => x.classList.remove('active'));

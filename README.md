@@ -10,11 +10,25 @@
 
 ## 🤝 雙人連線
 
-支援 **PeerJS P2P 跨裝置連線**（手機連電腦）與同頁雙開：
+**方式一：PeerJS P2P（預設，零設定）**
 
 1. 一人點「🏮 房主開店（Host）」
 2. 點上方「🔗 邀請連結」把 `?room=XXXX` 連結傳給夥伴
 3. 夥伴打開連結後點「🚪 加入房間（Join）」即可同步遊戲
+
+**方式二：權威伺服器模式（進階，持久化存檔）**
+
+想讓進度存在你電腦、跨網連線更穩的話：
+
+1. 下載本倉庫的 `server.js` + `package.json`，在電腦執行：
+   ```bash
+   npm install
+   npm start          # 啟動 http://localhost:3000
+   cloudflared tunnel --url http://localhost:3000   # 另開終端機，取得臨時 HTTPS 網址
+   ```
+2. 遊戲大廳把隧道網址（如 `https://xxxx.trycloudflare.com`）貼進「房主伺服器網址」欄位
+3. 邀請連結會自動帶上 `&server=xxx`，夥伴點開即連上你的伺服器
+4. 每個房間的進度即時寫入 `saves/room_XXXX.json`；伺服器沒開時自動退回 P2P 模式
 
 ## ✨ 特色
 
@@ -29,7 +43,7 @@
 
 - 純 HTML / CSS / JavaScript，無需建置，開箱即玩
 - Canvas 2D 場景與粒子系統
-- PeerJS（WebRTC DataChannel）P2P 同步 + BroadcastChannel 同頁備援
+- 三模連線自動切換：Socket.io 權威伺服器 → PeerJS（WebRTC DataChannel）P2P → BroadcastChannel 同頁備援
 
 ## 📄 授權
 
